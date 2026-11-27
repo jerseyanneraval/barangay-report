@@ -1,0 +1,465 @@
+{
+  "info": {
+    "name": "BarangayReport API",
+    "description": "ITEC 116 final project collection for BarangayReport. Run the folders from top to bottom. Folder 1 is the resident-and-staff demo. Select the BarangayReport Local environment before sending requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "adminEmail", "value": "admin@barangay.local" },
+    { "key": "adminPassword", "value": "Admin@12345" },
+    { "key": "token", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "reportCode", "value": "" },
+    { "key": "reportId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "staffEmail", "value": "" },
+    { "key": "newCategoryId", "value": "" },
+    { "key": "categoryName", "value": "" },
+    { "key": "attachmentId", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Resident and staff demo",
+      "item": [
+        {
+          "name": "01 Health check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health",
+            "description": "Public. Confirms the API process is running."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API is up', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "02 List active categories",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/categories",
+            "description": "Public. Residents use this list when choosing an issue category. The test saves the first category id."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Categories returned', function () { pm.response.to.have.status(200); });",
+            "const categories = pm.response.json();",
+            "pm.expect(categories.length).to.be.above(0);",
+            "pm.collectionVariables.set('categoryId', String(categories[0].id));",
+            "if (pm.environment.name) { pm.environment.set('categoryId', String(categories[0].id)); }"
+          ] } }]
+        },
+        {
+          "name": "03 Submit a report",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": {{categoryId}},\n  \"description\": \"The streetlight in front of the barangay hall has been broken for three nights.\",\n  \"location\": \"Purok 3, near the barangay hall\"\n}"
+            },
+            "url": "{{baseUrl}}/reports",
+            "description": "Public. No account and no personal information. The response reportCode is what the resident keeps."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Report created', function () { pm.response.to.have.status(201); });",
+            "const report = pm.response.json();",
+            "pm.expect(report.reportCode).to.match(/^BR-/);",
+            "pm.collectionVariables.set('reportCode', report.reportCode);",
+            "if (pm.environment.name) { pm.environment.set('reportCode', report.reportCode); }"
+          ] } }]
+        },
+        {
+          "name": "04 Track report by code",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/track/{{reportCode}}",
+            "description": "Public. Resident tracking. Staff notes and account names are not included."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Report tracked', function () { pm.response.to.have.status(200); });", "pm.expect(pm.response.json().status).to.eql('submitted');"] } }]
+        },
+        {
+          "name": "05 Login",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Public. Returns a JWT. Later requests in this collection send it as Authorization: Bearer {{token}}."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Login succeeded', function () { pm.response.to.have.status(200); });",
+            "const body = pm.response.json();",
+            "pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+            "pm.collectionVariables.set('token', body.accessToken);",
+            "if (pm.environment.name) { pm.environment.set('token', body.accessToken); }"
+          ] } }]
+        },
+        {
+          "name": "06 My profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me",
+            "description": "Protected. Uses the token saved by Login."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Profile returned', function () { pm.response.to.have.status(200); });", "pm.expect(pm.response.json().role).to.eql('admin');"] } }]
+        },
+        {
+          "name": "07 List reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports?page=1&limit=10",
+            "description": "Protected. Staff inbox, newest first."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Report list returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "08 Open report by code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/code/{{reportCode}}",
+            "description": "Protected staff view. Saves the numeric id used by update, status, and delete."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Staff view returned', function () { pm.response.to.have.status(200); });",
+            "const report = pm.response.json();",
+            "pm.collectionVariables.set('reportId', String(report.id));",
+            "if (pm.environment.name) { pm.environment.set('reportId', String(report.id)); }"
+          ] } }]
+        },
+        {
+          "name": "09 Update staff notes",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffNotes\": \"Assigned to the maintenance team.\"\n}"
+            },
+            "url": "{{baseUrl}}/reports/{{reportId}}",
+            "description": "Protected. Updates report details. Status changes go through the next request so a history row is always written."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Notes saved', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "10 Verify the report",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"verified\",\n  \"note\": \"Confirmed on site. The streetlight is out.\"\n}"
+            },
+            "url": "{{baseUrl}}/reports/{{reportId}}/status",
+            "description": "Protected. Allowed status values: submitted, under_review, verified, in_progress, resolved, rejected."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status updated', function () { pm.response.to.have.status(200); });", "pm.expect(pm.response.json().status).to.eql('verified');"] } }]
+        },
+        {
+          "name": "11 Read status history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/{{reportId}}/history",
+            "description": "Protected. Shows the submitted row and the verification row."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('History returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "12 Summary by status and category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/summary",
+            "description": "Protected. Barangay monitoring counts."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Summary returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "13 Get one report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/{{reportId}}",
+            "description": "Protected full staff record."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Report returned', function () { pm.response.to.have.status(200); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "2. Photo upload",
+      "item": [
+        {
+          "name": "14 Attach a photo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "photo", "type": "file", "src": "", "description": "Choose a JPEG, PNG, or WEBP file, 5 MB or smaller." }
+              ]
+            },
+            "url": "{{baseUrl}}/reports/{{reportId}}/attachments",
+            "description": "Protected. In Body, choose a photo for the photo field before sending. Run folder 1 first so reportId exists."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Photo stored', function () { pm.response.to.have.status(201); });",
+            "const file = pm.response.json();",
+            "pm.collectionVariables.set('attachmentId', String(file.id));",
+            "if (pm.environment.name) { pm.environment.set('attachmentId', String(file.id)); }"
+          ] } }]
+        },
+        {
+          "name": "15 List photos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/{{reportId}}/attachments",
+            "description": "Protected. Each item has a url such as /uploads/file-name.png. Open http://localhost:3000 plus that url in a browser."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Photos listed', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "16 Get one photo record",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/attachments/{{attachmentId}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Photo record returned', function () { pm.response.to.have.status(200); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "3. Admin records",
+      "item": [
+        {
+          "name": "17 Create category",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const name = 'Clogged Drainage ' + Date.now();",
+                  "pm.collectionVariables.set('categoryName', name);",
+                  "if (pm.environment.name) { pm.environment.set('categoryName', name); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Category created', function () { pm.response.to.have.status(201); });",
+                  "const category = pm.response.json();",
+                  "pm.collectionVariables.set('newCategoryId', String(category.id));",
+                  "if (pm.environment.name) { pm.environment.set('newCategoryId', String(category.id)); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{categoryName}}\",\n  \"description\": \"Canals and drains that are blocked.\"\n}" },
+            "url": "{{baseUrl}}/categories",
+            "description": "Admin only. Run Login first."
+          }
+        },
+        {
+          "name": "18 Update category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Blocked canals, drains, and culverts.\"\n}" },
+            "url": "{{baseUrl}}/categories/{{newCategoryId}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Category updated', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "19 List every category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/categories/all",
+            "description": "Admin only. Includes inactive categories. The public list does not."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('All categories returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "20 Get one category",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/categories/{{categoryId}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Category returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "21 Create staff account",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = 'staff.' + Date.now() + '@barangay.local';",
+                  "pm.collectionVariables.set('staffEmail', email);",
+                  "if (pm.environment.name) { pm.environment.set('staffEmail', email); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff account created', function () { pm.response.to.have.status(201); });",
+                  "const user = pm.response.json();",
+                  "pm.expect(user.passwordHash).to.be.undefined;",
+                  "pm.collectionVariables.set('userId', String(user.id));",
+                  "if (pm.environment.name) { pm.environment.set('userId', String(user.id)); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Maria Santos\",\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"Staff@12345\",\n  \"role\": \"staff\"\n}"
+            },
+            "url": "{{baseUrl}}/users",
+            "description": "Admin only. Password is hashed before it is stored. The response never includes the hash."
+          }
+        },
+        {
+          "name": "22 List users",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/users" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Users returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "23 Get one user",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/users/{{userId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('User returned', function () { pm.response.to.have.status(200); });"] } }]
+        },
+        {
+          "name": "24 Update staff name",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Maria D. Santos\"\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('User updated', function () { pm.response.to.have.status(200); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "4. Security checks",
+      "item": [
+        {
+          "name": "25 Reject a protected route with no token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports",
+            "description": "This is the check to show in the demo video. Authorization is turned off for this request only."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Missing token is rejected', function () { pm.response.to.have.status(401); });"] } }]
+        },
+        {
+          "name": "26 Login as staff",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"Staff@12345\"\n}" },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Replaces the saved token with the staff token. Run Create staff account first."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Staff login succeeded', function () { pm.response.to.have.status(200); });",
+            "const token = pm.response.json().accessToken;",
+            "pm.collectionVariables.set('token', token);",
+            "if (pm.environment.name) { pm.environment.set('token', token); }"
+          ] } }]
+        },
+        {
+          "name": "27 Staff cannot manage users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/users",
+            "description": "Staff may review reports. Only an admin may manage accounts. Expect 403."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Staff is forbidden', function () { pm.response.to.have.status(403); });"] } }]
+        },
+        {
+          "name": "28 Login as admin again",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Restores the admin token so the cleanup requests can delete records."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Admin login succeeded', function () { pm.response.to.have.status(200); });",
+            "const token = pm.response.json().accessToken;",
+            "pm.collectionVariables.set('token', token);",
+            "if (pm.environment.name) { pm.environment.set('token', token); }"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "5. Cleanup",
+      "item": [
+        {
+          "name": "29 Delete photo",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/attachments/{{attachmentId}}", "description": "Admin only. Skip this if you did not upload a photo." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Photo deleted', function () { pm.response.to.have.status(204); });"] } }]
+        },
+        {
+          "name": "30 Delete report",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/reports/{{reportId}}", "description": "Admin only. Also removes status history and photo rows." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Report deleted', function () { pm.response.to.have.status(204); });"] } }]
+        },
+        {
+          "name": "31 Delete staff account",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/users/{{userId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('User deleted', function () { pm.response.to.have.status(204); });"] } }]
+        },
+        {
+          "name": "32 Delete extra category",
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/categories/{{newCategoryId}}", "description": "Fails with 409 if any report still uses the category." },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Category deleted', function () { pm.response.to.have.status(204); });"] } }]
+        }
+      ]
+    }
+  ]
+}
